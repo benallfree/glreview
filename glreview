@@ -3,7 +3,7 @@
 # tree (committed and uncommitted changes) against its merge base with a branch.
 set -euo pipefail
 
-VERSION="0.1.0"
+VERSION="0.2.0"
 
 usage() {
   cat <<'EOF'
@@ -16,6 +16,8 @@ with the base branch: every change a merge would bring in, committed or not.
 Options:
   -b, --base <ref>       Branch to compare against (default: main, else master)
   -e, --editor <name>    code, code-insiders or cursor (default: $GLREVIEW_EDITOR or code)
+  -w, --wait <seconds>   How long a newly opened window gets to load GitLens before the
+                         link is sent (default: $GLREVIEW_WAIT or 5; 0 sends it at once)
   -n, --dry-run          Print the GitLens link instead of opening anything
   -h, --help             Show this help
   -v, --version          Show the version
@@ -38,6 +40,7 @@ urlencode() {
 
 base=""
 editor="${GLREVIEW_EDITOR:-code}"
+wait_s="${GLREVIEW_WAIT:-5}"
 dry_run=0
 target="."
 
@@ -45,6 +48,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     -b|--base) [ $# -ge 2 ] || die "$1 needs a value"; base="$2"; shift 2 ;;
     -e|--editor) [ $# -ge 2 ] || die "$1 needs a value"; editor="$2"; shift 2 ;;
+    -w|--wait) [ $# -ge 2 ] || die "$1 needs a value"; wait_s="$2"; shift 2 ;;
     -n|--dry-run) dry_run=1; shift ;;
     -h|--help) usage; exit 0 ;;
     -v|--version) echo "glreview $VERSION"; exit 0 ;;
@@ -53,6 +57,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 
+case "$wait_s" in ''|*[!0-9]*) die "--wait takes whole seconds: $wait_s" ;; esac
 [ -d "$target" ] || die "not a folder: $target"
 wt=$(git -C "$target" rev-parse --show-toplevel 2>/dev/null) || die "not inside a git worktree: $target"
 
@@ -87,8 +92,24 @@ fi
 
 command -v "$editor" >/dev/null || die "'$editor' is not on your PATH (install its shell command first)"
 
+# window_open: the editor already has a window on this folder, so GitLens is loaded and can take the link now.
+# `<editor> --status` lists each window's folders as "Folder (<name>): ..."; it fails when the editor isn't running.
+window_open() {
+  local status
+  status=$("$editor" --status 2>/dev/null) || return 1
+  printf '%s\n' "$status" | grep -qF "Folder ($(basename "$wt"))"
+}
+
 echo "glreview: $wt against $base (merge base ${mb:0:9})"
+already=0
+window_open && already=1
 "$editor" "$wt"
+
+# A window that is still starting drops the link or shows GitLens's default view, so give it time to load first.
+if [ "$already" -eq 0 ] && [ "$wait_s" -gt 0 ]; then
+  echo "glreview: waiting ${wait_s}s for the new window to load GitLens"
+  sleep "$wait_s"
+fi
 
 if command -v open >/dev/null; then
   open "$link"

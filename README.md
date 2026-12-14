@@ -30,6 +30,7 @@ glreview                      # the worktree you're in
 glreview ../worktrees/my-fix  # another worktree
 glreview -b develop           # compare against develop's merge base
 glreview -e cursor            # open in Cursor
+glreview -w 10                # give a slow editor 10 s to load before the link is sent
 glreview -n                   # print the GitLens link, open nothing
 ```
 
@@ -37,12 +38,14 @@ glreview -n                   # print the GitLens link, open nothing
 |---|---|
 | `-b`, `--base <ref>` | Branch to compare against. Default `main`, else `master`. |
 | `-e`, `--editor <name>` | `code`, `code-insiders` or `cursor`. Default `$GLREVIEW_EDITOR`, else `code`. |
+| `-w`, `--wait <seconds>` | How long a newly opened window gets to load GitLens before the link is sent. Default `$GLREVIEW_WAIT`, else 5; `0` sends it at once. |
 | `-n`, `--dry-run` | Print the link instead of opening anything. |
 
 ## How it works
 
 1. Finds the merge base: `git merge-base main HEAD`.
-2. Opens the worktree folder in your editor.
+2. Opens the worktree folder in your editor. When no window had it open yet, it waits (5 s by default) for the
+   new window to load GitLens; a link sent sooner is dropped or lands on GitLens's default view.
 3. Sends GitLens a link to compare the merge base with the working tree:
 
    ```text
@@ -52,8 +55,8 @@ glreview -n                   # print the GitLens link, open nothing
    The empty ref after `...` means the working tree, the same as GitLens's own **Compare Working Tree with...**
    command, and `path=` makes it pick this worktree, not another checkout of the same repository.
 
-If the editor was not running yet, the link can arrive before the window has loaded the repository. Run
-`glreview` again.
+If the compare still doesn't show (a slow start), raise `--wait` or run `glreview` again: an open window takes the
+link at once.
 
 ## License
 
